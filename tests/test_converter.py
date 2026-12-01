@@ -27,6 +27,23 @@ def test_cp437_garbled_chinese_text_is_recovered():
     assert _repair_legacy_chinese_text("╓╨╬──┐┬╝") == "中文目录"
 
 
+def test_progress_text_repairs_garbled_chinese_filename(tmp_path):
+    from PIL import Image
+
+    source = tmp_path / "source"
+    source.mkdir()
+    Image.new("RGB", (80, 100), "white").save(source / "╓╨╬──┐┬╝.png")
+    events = []
+    result = convert_book(
+        source,
+        tmp_path / "output.pdf",
+        progress=lambda done, total, name: events.append((done, total, name)),
+    )
+    assert result.page_count == 1
+    assert any(name == "正在扫描：中文目录.png" for _, _, name in events)
+    assert any(name == "准备：中文目录.png" for _, _, name in events)
+
+
 def test_legacy_chinese_zip_member_name_is_recovered():
     raw_name = "中文目录/000001.pdg".encode("gb18030")
     info = zipfile.ZipInfo(raw_name.decode("cp437"))

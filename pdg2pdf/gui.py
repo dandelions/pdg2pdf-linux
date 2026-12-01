@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import sys
 import threading
+import unicodedata
 from pathlib import Path
 
 APP_ID = "pdg2pdf-linux"
 APP_NAME = "PDG 转 PDF"
+
+
+def _display_text(value: str) -> str:
+    return unicodedata.normalize("NFC", str(value))
 
 import gi
 
