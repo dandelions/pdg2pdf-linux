@@ -13,6 +13,7 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
+import unicodedata
 
 import img2pdf
 import pikepdf
@@ -230,18 +231,28 @@ def export_bookmarks(source: str | Path, target: str | Path) -> int:
     return len(bookmarks)
 
 
-def _zip_member_name(info: zipfile.ZipInfo) -> str:
-    """Recover GBK names from older Chinese ZIP/UVZ archives."""
-    name = info.filename
-    if info.flag_bits & 0x800 or all(ord(char) < 128 for char in name):
-        return name
+def _repair_legacy_chinese_text(value: str) -> str:
+    """Recover Chinese text that was decoded as CP437 instead of GB18030."""
+    if not value or any("\u4e00" <= char <= "\u9fff" for char in value):
+        return value
+    if not any(ord(char) >= 0x80 for char in value):
+        return value
     try:
-        recovered = name.encode("cp437").decode("gb18030")
+        recovered = value.encode("cp437").decode("gb18030")
     except UnicodeError:
-        return name
+        return value
     if any("\u4e00" <= char <= "\u9fff" for char in recovered):
         return recovered
-    return name
+    return value
+
+
+def _repair_legacy_path_text(value: str) -> str:
+    return "/".join(_repair_legacy_chinese_text(part) for part in value.split("/"))
+
+
+def _zip_member_name(info: zipfile.ZipInfo) -> str:
+    """Recover GBK names from older Chinese ZIP/UVZ archives."""
+    return _repair_legacy_path_text(info.filename)
 
 
 def _collect_pages(
@@ -278,7 +289,8 @@ def _collect_pages(
         progress(0, 0, "正在扫描目录")
     for path in root.rglob("*"):
         if progress:
-            progress(0, 0, f"正在扫描：{path.name}")
+            display_name = _repair_legacy_path_text(unicodedata.normalize("NFC", path.name))
+            progress(0, 0, f"正在扫描：{display_name}")
         if path.is_file() and path.suffix.lower() in SUPPORTED_SUFFIXES:
             files.append(path)
     files.sort(key=_natural_key)
@@ -349,6 +361,7 @@ def convert_book(
         valid_files: list[tuple[int, Path]] = []
         for index, page in enumerate(files):
             relative_name = str(page.relative_to(root)) if page.is_relative_to(root) else page.name
+            relative_name = unicodedata.normalize("NFC", _repair_legacy_path_text(relative_name))
             if progress:
                 progress(0, len(files), f"准备：{relative_name}")
             try:
@@ -378,6 +391,7 @@ def convert_book(
         source_page_map: dict[int, int] = {}
         for index, (source_index, page) in enumerate(valid_files, 1):
             relative_name = str(page.relative_to(root)) if page.is_relative_to(root) else page.name
+            relative_name = unicodedata.normalize("NFC", _repair_legacy_path_text(relative_name))
             page_start = len(pdf.pages)
             try:
                 raw = page.read_bytes()

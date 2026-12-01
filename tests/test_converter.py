@@ -6,7 +6,7 @@ from pathlib import Path
 import pikepdf
 import pytest
 
-from pdg2pdf.converter import _zip_member_name, convert_book
+from pdg2pdf.converter import _repair_legacy_chinese_text, _zip_member_name, convert_book
 
 ROOT = Path(__file__).parent
 SAMPLES = ROOT / "test_data"
@@ -21,6 +21,10 @@ def test_real_sample_directory_converts_all_page_types(tmp_path):
         with pdf.open_outline() as outline:
             assert outline.root
             assert outline.root[0].title.startswith("第一章")
+
+
+def test_cp437_garbled_chinese_text_is_recovered():
+    assert _repair_legacy_chinese_text("╓╨╬──┐┬╝") == "中文目录"
 
 
 def test_legacy_chinese_zip_member_name_is_recovered():
