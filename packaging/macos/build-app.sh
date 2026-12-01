@@ -25,8 +25,17 @@ python -m pip install --upgrade pip
 python -m pip install -r "$ROOT/requirements.txt" pyinstaller PyGObject
 command -v ddjvu >/dev/null || { echo "ddjvu is required; install DjVuLibre first" >&2; exit 1; }
 command -v dylibbundler >/dev/null || { echo "dylibbundler is required" >&2; exit 1; }
-export GI_TYPELIB_PATH="$(brew --prefix gtk+3)/lib/girepository-1.0:$(brew --prefix glib)/lib/girepository-1.0:$(brew --prefix gobject-introspection)/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
-export DYLD_LIBRARY_PATH="$(brew --prefix gtk+3)/lib:$(brew --prefix glib)/lib:$(brew --prefix gobject-introspection)/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+BREW_PREFIX=$(brew --prefix)
+GI_TYPELIB_PATH=${GI_TYPELIB_PATH:-}
+DYLD_LIBRARY_PATH=${DYLD_LIBRARY_PATH:-}
+for formula in gtk+3 glib gobject-introspection gdk-pixbuf pango cairo harfbuzz djvulibre; do
+  formula_prefix=$(brew --prefix "$formula")
+  GI_TYPELIB_PATH="$formula_prefix/lib/girepository-1.0:$formula_prefix/share/gir-1.0:$GI_TYPELIB_PATH"
+  DYLD_LIBRARY_PATH="$formula_prefix/lib:$DYLD_LIBRARY_PATH"
+done
+export GI_TYPELIB_PATH="$BREW_PREFIX/lib/girepository-1.0:$BREW_PREFIX/share/gir-1.0:$GI_TYPELIB_PATH"
+export DYLD_LIBRARY_PATH="$BREW_PREFIX/lib:$DYLD_LIBRARY_PATH"
+export DYLD_FALLBACK_LIBRARY_PATH="$BREW_PREFIX/lib:$DYLD_LIBRARY_PATH${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
 
 ICON_SOURCE="$ROOT/assets/icons/pdg2pdf-linux-512.png"
 mkdir -p "$ICONSET"
