@@ -14,10 +14,24 @@ def _bundle_root() -> Path:
     return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 
 
+def _bundled_fonts_dir() -> Path | None:
+    roots = [
+        _bundle_root(),
+        Path(sys.executable).resolve().parent,
+        Path(sys.executable).resolve().parent.parent / "Resources",
+        Path(sys.executable).resolve().parent.parent.parent / "Resources",
+    ]
+    for root in roots:
+        fonts_dir = root / "fonts"
+        if fonts_dir.is_dir() and any(fonts_dir.glob("*.otf")):
+            return fonts_dir
+    return None
+
+
 def _configure_bundled_fonts() -> None:
     """Point fontconfig at the CJK fonts shipped inside the macOS app bundle."""
-    fonts_dir = _bundle_root() / "fonts"
-    if not fonts_dir.is_dir():
+    fonts_dir = _bundled_fonts_dir()
+    if fonts_dir is None:
         return
     cache_dir = Path.home() / "Library" / "Caches" / APP_ID / "fontconfig"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -310,7 +324,7 @@ class ConverterWindow(Gtk.Window):
 def run_gui() -> int:
     GLib.set_prgname(APP_ID)
     GLib.set_application_name(APP_NAME)
-    if (_bundle_root() / "fonts").is_dir():
+    if _bundled_fonts_dir() is not None:
         screen = Gdk.Screen.get_default()
         if screen is not None:
             provider = Gtk.CssProvider()

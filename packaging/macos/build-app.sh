@@ -49,7 +49,8 @@ iconutil -c icns "$ICONSET" -o "$BUILD_ROOT/pdg2pdf.icns"
 # systems that have no CJK font installed.
 FONT_DIR="$BUILD_ROOT/fonts"
 mkdir -p "$FONT_DIR"
-curl -fL --retry 3 -o "$BUILD_ROOT/noto-sans-cjk-sc.zip" \
+curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 180 \
+  --output "$BUILD_ROOT/noto-sans-cjk-sc.zip" \
   https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/08_NotoSansCJKsc.zip
 unzip -q "$BUILD_ROOT/noto-sans-cjk-sc.zip" -d "$BUILD_ROOT/noto-fonts"
 find "$BUILD_ROOT/noto-fonts" -type f -name '*.otf' -exec cp {} "$FONT_DIR/" \;
