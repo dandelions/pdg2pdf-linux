@@ -5,7 +5,7 @@
 脚本需要在 macOS 上执行，并要求 Homebrew 提供 GTK3、GObject Introspection 和 DjVuLibre：
 
 ```bash
-brew install gtk+3 gobject-introspection djvulibre dylibbundler
+brew install gtk+3 gobject-introspection djvulibre
 packaging/macos/build-app.sh
 ```
 

@@ -111,7 +111,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install macOS native dependencies
-        run: brew install gtk+3 gobject-introspection djvulibre dylibbundler
+        run: brew install gtk+3 gobject-introspection djvulibre
 
       - name: Build macOS disk image
         run: packaging/macos/build-app.sh dist "${{ needs.prepare.outputs.version }}"

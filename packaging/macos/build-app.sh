@@ -24,7 +24,6 @@ source "$VENV/bin/activate"
 python -m pip install --upgrade pip
 python -m pip install -r "$ROOT/requirements.txt" pyinstaller PyGObject
 command -v ddjvu >/dev/null || { echo "ddjvu is required; install DjVuLibre first" >&2; exit 1; }
-command -v dylibbundler >/dev/null || { echo "dylibbundler is required" >&2; exit 1; }
 BREW_PREFIX=$(brew --prefix)
 GI_TYPELIB_PATH=${GI_TYPELIB_PATH:-}
 DYLD_LIBRARY_PATH=${DYLD_LIBRARY_PATH:-}
@@ -66,14 +65,7 @@ pyinstaller \
   "$ROOT/pdg2pdf.py"
 
 APP_PATH="$APP_STAGE/$APP_NAME.app"
-DDJVU_PATH=$(find "$APP_PATH/Contents" -type f -name ddjvu -print -quit)
-test -n "$DDJVU_PATH"
-dylibbundler -cd -of -b \
-  -x "$DDJVU_PATH" \
-  -d "$APP_PATH/Contents/Frameworks" \
-  -p '@executable_path/../Frameworks/' \
-  -s "$(brew --prefix djvulibre)/lib" \
-  -s "$(brew --prefix)/lib"
+python "$ROOT/packaging/macos/verify-app.py" "$APP_PATH"
 DMG="$DIST/${APP_NAME}-${VERSION}-macos-${ARCH_LABEL}.dmg"
 rm -f "$DMG"
 hdiutil create \
