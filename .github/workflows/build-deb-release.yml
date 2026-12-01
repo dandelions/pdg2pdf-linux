@@ -99,8 +99,6 @@ jobs:
       matrix:
         include:
           - os: macos-15
-            architecture: x86_64
-          - os: macos-15-arm64
             architecture: arm64
     runs-on: ${{ matrix.os }}
     steps:

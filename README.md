@@ -53,10 +53,9 @@ python3 -m pdg2pdf.cli --gui
 推送到 `main` 后，GitHub Actions 会运行测试并同时构建：
 
 - Debian `.deb` 包
-- Intel macOS `.dmg` 包
 - Apple Silicon macOS `.dmg` 包
 
-构建成功后，三个包会作为同一个 GitHub Release 的附件发布。也可以在 GitHub Actions 页面手动运行该流程。macOS 构建说明见 [packaging/macos/README.md](packaging/macos/README.md)。
+当前 GitHub Actions 使用可用的 Apple Silicon macOS runner 构建 `.dmg`。构建成功后，Debian 和 macOS 包会作为同一个 GitHub Release 的附件发布。也可以在 GitHub Actions 页面手动运行该流程。macOS 构建说明见 [packaging/macos/README.md](packaging/macos/README.md)。
 
 ## 已知限制
 

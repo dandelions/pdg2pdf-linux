@@ -25,6 +25,8 @@ python -m pip install --upgrade pip
 python -m pip install -r "$ROOT/requirements.txt" pyinstaller PyGObject
 command -v ddjvu >/dev/null || { echo "ddjvu is required; install DjVuLibre first" >&2; exit 1; }
 command -v dylibbundler >/dev/null || { echo "dylibbundler is required" >&2; exit 1; }
+export GI_TYPELIB_PATH="$(brew --prefix gtk+3)/lib/girepository-1.0:$(brew --prefix glib)/lib/girepository-1.0:$(brew --prefix gobject-introspection)/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+export DYLD_LIBRARY_PATH="$(brew --prefix gtk+3)/lib:$(brew --prefix glib)/lib:$(brew --prefix gobject-introspection)/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 ICON_SOURCE="$ROOT/assets/icons/pdg2pdf-linux-512.png"
 mkdir -p "$ICONSET"
@@ -57,16 +59,12 @@ pyinstaller \
 APP_PATH="$APP_STAGE/$APP_NAME.app"
 DDJVU_PATH=$(find "$APP_PATH/Contents" -type f -name ddjvu -print -quit)
 test -n "$DDJVU_PATH"
-dylibbundler -od -b \
+dylibbundler -cd -b \
   -x "$DDJVU_PATH" \
   -d "$APP_PATH/Contents/Frameworks" \
-  -p '@executable_path/../Frameworks/'
-while IFS= read -r binary; do
-  dylibbundler -od -b \
-    -x "$binary" \
-    -d "$APP_PATH/Contents/Frameworks" \
-    -p '@loader_path/../Frameworks/'
-done < <(find "$APP_PATH/Contents" -type f \( -name '*.so' -o -name '*.dylib' -o -name '*.bundle' \) -print)
+  -p '@executable_path/../Frameworks/' \
+  -s "$(brew --prefix djvulibre)/lib" \
+  -s "$(brew --prefix)/lib"
 DMG="$DIST/${APP_NAME}-${VERSION}-macos-${ARCH_LABEL}.dmg"
 rm -f "$DMG"
 hdiutil create \
