@@ -1,17 +1,50 @@
 from __future__ import annotations
 
+import os
+import sys
 import threading
 from pathlib import Path
+
+APP_ID = "pdg2pdf-linux"
+APP_NAME = "PDG 转 PDF"
+BUNDLED_FONT_FAMILY = "Noto Sans CJK SC"
+
+
+def _bundle_root() -> Path:
+    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+
+
+def _configure_bundled_fonts() -> None:
+    """Point fontconfig at the CJK fonts shipped inside the macOS app bundle."""
+    fonts_dir = _bundle_root() / "fonts"
+    if not fonts_dir.is_dir():
+        return
+    cache_dir = Path.home() / "Library" / "Caches" / APP_ID / "fontconfig"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    config = cache_dir / "fonts.conf"
+    config.write_text(
+        "<?xml version=\"1.0\"?>\n"
+        "<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n"
+        "<fontconfig>\n"
+        f"  <dir>{fonts_dir}</dir>\n"
+        "  <dir>/System/Library/Fonts</dir>\n"
+        "  <dir>/Library/Fonts</dir>\n"
+        f"  <cachedir>{cache_dir}</cachedir>\n"
+        "</fontconfig>\n",
+        encoding="utf-8",
+    )
+    os.environ["FONTCONFIG_FILE"] = str(config)
+    os.environ["FONTCONFIG_PATH"] = str(cache_dir)
+
+
+_configure_bundled_fonts()
 
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from .converter import convert_book
-
-APP_ID = "pdg2pdf-linux"
-APP_NAME = "PDG 转 PDF"
 
 
 def _set_default_icon() -> None:
@@ -277,6 +310,14 @@ class ConverterWindow(Gtk.Window):
 def run_gui() -> int:
     GLib.set_prgname(APP_ID)
     GLib.set_application_name(APP_NAME)
+    if (_bundle_root() / "fonts").is_dir():
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            provider = Gtk.CssProvider()
+            provider.load_from_data(b"* { font-family: 'Noto Sans CJK SC', sans-serif; }")
+            Gtk.StyleContext.add_provider_for_screen(
+                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
     _set_default_icon()
     window = ConverterWindow()
     window.show_all()
