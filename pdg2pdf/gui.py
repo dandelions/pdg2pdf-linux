@@ -7,31 +7,12 @@ from pathlib import Path
 
 APP_ID = "pdg2pdf-linux"
 APP_NAME = "PDG 转 PDF"
-BUNDLED_FONT_FAMILY = "Noto Sans CJK SC"
+MACOS_FONT_FAMILY = "PingFang SC"
 
 
-def _bundle_root() -> Path:
-    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-
-
-def _bundled_fonts_dir() -> Path | None:
-    roots = [
-        _bundle_root(),
-        Path(sys.executable).resolve().parent,
-        Path(sys.executable).resolve().parent.parent / "Resources",
-        Path(sys.executable).resolve().parent.parent.parent / "Resources",
-    ]
-    for root in roots:
-        fonts_dir = root / "fonts"
-        if fonts_dir.is_dir() and any(fonts_dir.glob("*.otf")):
-            return fonts_dir
-    return None
-
-
-def _configure_bundled_fonts() -> None:
-    """Point fontconfig at the CJK fonts shipped inside the macOS app bundle."""
-    fonts_dir = _bundled_fonts_dir()
-    if fonts_dir is None:
+def _configure_macos_fonts() -> None:
+    """Make GTK/fontconfig see the fonts installed by macOS."""
+    if sys.platform != "darwin":
         return
     cache_dir = Path.home() / "Library" / "Caches" / APP_ID / "fontconfig"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -40,9 +21,9 @@ def _configure_bundled_fonts() -> None:
         "<?xml version=\"1.0\"?>\n"
         "<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n"
         "<fontconfig>\n"
-        f"  <dir>{fonts_dir}</dir>\n"
         "  <dir>/System/Library/Fonts</dir>\n"
         "  <dir>/Library/Fonts</dir>\n"
+        f"  <dir>{Path.home() / 'Library' / 'Fonts'}</dir>\n"
         f"  <cachedir>{cache_dir}</cachedir>\n"
         "</fontconfig>\n",
         encoding="utf-8",
@@ -51,7 +32,7 @@ def _configure_bundled_fonts() -> None:
     os.environ["FONTCONFIG_PATH"] = str(cache_dir)
 
 
-_configure_bundled_fonts()
+_configure_macos_fonts()
 
 import gi
 
@@ -324,11 +305,11 @@ class ConverterWindow(Gtk.Window):
 def run_gui() -> int:
     GLib.set_prgname(APP_ID)
     GLib.set_application_name(APP_NAME)
-    if _bundled_fonts_dir() is not None:
+    if sys.platform == "darwin":
         screen = Gdk.Screen.get_default()
         if screen is not None:
             provider = Gtk.CssProvider()
-            provider.load_from_data(b"* { font-family: 'Noto Sans CJK SC', sans-serif; }")
+            provider.load_from_data(b"* { font-family: 'PingFang SC', sans-serif; }")
             Gtk.StyleContext.add_provider_for_screen(
                 screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )

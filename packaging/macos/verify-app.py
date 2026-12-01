@@ -48,9 +48,6 @@ def main() -> int:
         problems.append("ddjvu was not bundled")
     elif not ddjvu.stat().st_mode & 0o111:
         problems.append(f"{ddjvu.relative_to(app)} is not executable")
-    if not list((app / "Contents" / "Resources" / "fonts").glob("*.otf")):
-        problems.append("no bundled CJK font was found")
-
     for binary in macho_files(app):
         for library in linked_libraries(binary):
             if library.startswith(SYSTEM_PREFIXES):

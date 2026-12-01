@@ -45,18 +45,6 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$BUILD_ROOT/pdg2pdf.icns"
 
-# Bundle a Chinese font so the GTK interface renders CJK text even on macOS
-# systems that have no CJK font installed.
-FONT_DIR="$BUILD_ROOT/fonts"
-mkdir -p "$FONT_DIR"
-curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 180 \
-  --output "$BUILD_ROOT/noto-sans-cjk-sc.zip" \
-  https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/08_NotoSansCJKsc.zip
-unzip -q "$BUILD_ROOT/noto-sans-cjk-sc.zip" -d "$BUILD_ROOT/noto-fonts"
-find "$BUILD_ROOT/noto-fonts" -type f -name '*.otf' -exec cp {} "$FONT_DIR/" \;
-test -n "$(find "$FONT_DIR" -type f -name '*.otf' -print -quit)"
-find "$FONT_DIR" -type f -name '*.otf' | sort
-
 APP_STAGE="$BUILD_ROOT/app-stage"
 mkdir -p "$APP_STAGE"
 
@@ -68,7 +56,6 @@ pyinstaller \
   --name "$APP_NAME" \
   --icon "$BUILD_ROOT/pdg2pdf.icns" \
   --add-data "$ROOT/assets:assets" \
-  --add-data "$FONT_DIR:fonts" \
   --add-binary "$(command -v ddjvu):." \
   --collect-all gi \
   --collect-submodules gi.repository \
@@ -80,10 +67,14 @@ pyinstaller \
 APP_PATH="$APP_STAGE/$APP_NAME.app"
 python "$ROOT/packaging/macos/verify-app.py" "$APP_PATH"
 DMG="$DIST/${APP_NAME}-${VERSION}-macos-${ARCH_LABEL}.dmg"
+DMG_STAGE="$BUILD_ROOT/dmg"
+mkdir -p "$DMG_STAGE"
+cp -R "$APP_PATH" "$DMG_STAGE/"
+ln -s /Applications "$DMG_STAGE/Applications"
 rm -f "$DMG"
 hdiutil create \
   -volname "$APP_NAME $VERSION" \
-  -srcfolder "$APP_PATH" \
+  -srcfolder "$DMG_STAGE" \
   -ov \
   -format UDZO \
   "$DMG" >/dev/null
