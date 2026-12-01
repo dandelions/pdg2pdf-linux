@@ -1,4 +1,4 @@
-name: Build Debian package and release
+name: Build Debian and macOS releases
 
 on:
   push:
@@ -9,8 +9,30 @@ on:
 permissions:
   contents: write
 
+env:
+  PYTHON_VERSION: "3.11"
+
 jobs:
-  build-deb:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      release_tag: ${{ steps.metadata.outputs.release_tag }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Read package metadata
+        id: metadata
+        shell: bash
+        run: |
+          version=$(sed -n '1s/^pdg2pdf-linux (\([^)]*\)).*/\1/p' debian/changelog | cut -d- -f1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release_tag=v${version}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: prepare
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -19,17 +41,34 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install build and test dependencies
+      - name: Install test dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y dpkg-dev python3-pip djvulibre-bin
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest
 
       - name: Run tests
         run: python -m pytest -q
+
+  build-deb:
+    needs: [prepare, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Debian build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev python3-pip djvulibre-bin
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
 
       - name: Build Debian package
         run: |
@@ -37,39 +76,78 @@ jobs:
           mkdir -p dist
           cp ../pdg2pdf-linux_*.deb dist/
 
-      - name: Read package metadata
-        id: metadata
-        shell: bash
-        run: |
-          version=$(sed -n '1s/^pdg2pdf-linux (\([^)]*\)).*/\1/p' debian/changelog | cut -d- -f1)
-          arch=$(dpkg --print-architecture)
-          package="pdg2pdf-linux_${version}_${arch}.deb"
-          test -f "dist/$package"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "package=$package" >> "$GITHUB_OUTPUT"
-          echo "release_tag=v${version}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-
       - name: Inspect Debian package
         run: |
-          dpkg-deb --info "dist/${{ steps.metadata.outputs.package }}"
-          dpkg-deb --contents "dist/${{ steps.metadata.outputs.package }}"
+          package=$(find dist -maxdepth 1 -name '*.deb' -print -quit)
+          test -n "$package"
+          dpkg-deb --info "$package"
+          dpkg-deb --contents "$package"
 
-      - name: Upload Debian package artifact
+      - name: Upload Debian package
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.metadata.outputs.package }}
-          path: dist/${{ steps.metadata.outputs.package }}
+          name: pdg2pdf-debian-${{ needs.prepare.outputs.version }}
+          path: dist/*.deb
           if-no-files-found: error
+
+  build-macos:
+    needs: [prepare, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-13
+            architecture: x86_64
+          - os: macos-14
+            architecture: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install macOS native dependencies
+        run: brew install gtk+3 gobject-introspection djvulibre dylibbundler
+
+      - name: Build macOS disk image
+        run: packaging/macos/build-app.sh dist "${{ needs.prepare.outputs.version }}"
+
+      - name: Inspect macOS disk image
+        run: hdiutil imageinfo "dist/pdg2pdf-${{ needs.prepare.outputs.version }}-macos-${{ matrix.architecture }}.dmg"
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdg2pdf-macos-${{ matrix.architecture }}-${{ needs.prepare.outputs.version }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, build-deb, build-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download release packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release packages
+        run: find release-assets -maxdepth 1 -type f -print
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.metadata.outputs.release_tag }}
-          name: pdg2pdf-linux ${{ steps.metadata.outputs.version }} build ${{ github.run_number }}
+          tag_name: ${{ needs.prepare.outputs.release_tag }}
+          name: pdg2pdf ${{ needs.prepare.outputs.version }} build ${{ github.run_number }}
           body: |
-            Automated Debian package built from `${{ github.sha }}`.
+            Automated Debian and macOS packages built from `${{ github.sha }}`.
 
-            Package version: `${{ steps.metadata.outputs.version }}`
-          files: dist/${{ steps.metadata.outputs.package }}
+            Version: `${{ needs.prepare.outputs.version }}`
+          files: release-assets/*
           fail_on_unmatched_files: true
           generate_release_notes: true

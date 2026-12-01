@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+DIST=${1:-"$ROOT/dist"}
+VERSION=${2:-$(sed -n '1s/^pdg2pdf-linux (\([^)]*\)).*/\1/p' "$ROOT/debian/changelog" | cut -d- -f1)}
+APP_NAME=pdg2pdf
+ARCH=$(uname -m)
+if [[ "$ARCH" == "x86_64" ]]; then
+  ARCH_LABEL=x86_64
+else
+  ARCH_LABEL=arm64
+fi
+
+mkdir -p "$DIST"
+BUILD_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/pdg2pdf-macos.XXXXXX")
+ICONSET="$BUILD_ROOT/pdg2pdf.iconset"
+VENV="$BUILD_ROOT/venv"
+trap 'rm -rf "$BUILD_ROOT"' EXIT
+
+python3 -m venv "$VENV"
+# shellcheck disable=SC1091
+source "$VENV/bin/activate"
+python -m pip install --upgrade pip
+python -m pip install -r "$ROOT/requirements.txt" pyinstaller PyGObject
+command -v ddjvu >/dev/null || { echo "ddjvu is required; install DjVuLibre first" >&2; exit 1; }
+command -v dylibbundler >/dev/null || { echo "dylibbundler is required" >&2; exit 1; }
+
+ICON_SOURCE="$ROOT/assets/icons/pdg2pdf-linux-512.png"
+mkdir -p "$ICONSET"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$ICON_SOURCE" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  retina=$((size * 2))
+  sips -z "$retina" "$retina" "$ICON_SOURCE" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$BUILD_ROOT/pdg2pdf.icns"
+
+APP_STAGE="$BUILD_ROOT/app-stage"
+mkdir -p "$APP_STAGE"
+
+# PyInstaller collects the GTK/PyGObject modules and the bundled DjVu renderer.
+pyinstaller \
+  --noconfirm \
+  --clean \
+  --windowed \
+  --name "$APP_NAME" \
+  --icon "$BUILD_ROOT/pdg2pdf.icns" \
+  --add-data "$ROOT/assets:assets" \
+  --add-binary "$(command -v ddjvu):." \
+  --collect-all gi \
+  --collect-submodules gi.repository \
+  --distpath "$APP_STAGE" \
+  --workpath "$BUILD_ROOT/pyinstaller-work" \
+  --specpath "$BUILD_ROOT" \
+  "$ROOT/pdg2pdf.py"
+
+APP_PATH="$APP_STAGE/$APP_NAME.app"
+DDJVU_PATH=$(find "$APP_PATH/Contents" -type f -name ddjvu -print -quit)
+test -n "$DDJVU_PATH"
+dylibbundler -od -b \
+  -x "$DDJVU_PATH" \
+  -d "$APP_PATH/Contents/Frameworks" \
+  -p '@executable_path/../Frameworks/'
+while IFS= read -r binary; do
+  dylibbundler -od -b \
+    -x "$binary" \
+    -d "$APP_PATH/Contents/Frameworks" \
+    -p '@loader_path/../Frameworks/'
+done < <(find "$APP_PATH/Contents" -type f \( -name '*.so' -o -name '*.dylib' -o -name '*.bundle' \) -print)
+DMG="$DIST/${APP_NAME}-${VERSION}-macos-${ARCH_LABEL}.dmg"
+rm -f "$DMG"
+hdiutil create \
+  -volname "$APP_NAME $VERSION" \
+  -srcfolder "$APP_PATH" \
+  -ov \
+  -format UDZO \
+  "$DMG" >/dev/null
+
+printf 'Built %s\n' "$DMG"

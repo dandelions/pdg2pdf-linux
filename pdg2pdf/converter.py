@@ -6,6 +6,7 @@ import logging
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 import zlib
@@ -87,14 +88,26 @@ def _magic(data: bytes) -> str | None:
     return None
 
 
+def _ddjvu_executable() -> str | None:
+    candidates = [
+        Path(getattr(sys, "_MEIPASS", "")) / "ddjvu",
+        Path(sys.executable).resolve().parent / "ddjvu",
+        Path(sys.executable).resolve().parent.parent / "Frameworks" / "ddjvu",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return shutil.which("ddjvu")
+
+
 def _render_pdg(path: Path, raw: bytes) -> tuple[bytes, str]:
     width, height = decoder._decode_size_for_pdg(raw)
     decoded, kind = decoder.pdg_decode_pure_bytes(raw, width, height)
     if kind == "djvu":
-        executable = shutil.which("ddjvu")
+        executable = _ddjvu_executable()
         if not executable:
             raise RuntimeError(
-                "This page contains DjVu data. Install DjVuLibre (for example: apt install djvulibre-bin) to render it."
+                "This page contains DjVu data. Install DjVuLibre (djvulibre-bin on Debian or djvulibre via Homebrew on macOS) to render it."
             )
         proc = subprocess.run(
             [executable, "-format=pnm", "-"], input=decoded, capture_output=True, check=False, timeout=120
