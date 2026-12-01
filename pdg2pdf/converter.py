@@ -230,6 +230,20 @@ def export_bookmarks(source: str | Path, target: str | Path) -> int:
     return len(bookmarks)
 
 
+def _zip_member_name(info: zipfile.ZipInfo) -> str:
+    """Recover GBK names from older Chinese ZIP/UVZ archives."""
+    name = info.filename
+    if info.flag_bits & 0x800 or all(ord(char) < 128 for char in name):
+        return name
+    try:
+        recovered = name.encode("cp437").decode("gb18030")
+    except UnicodeError:
+        return name
+    if any("\u4e00" <= char <= "\u9fff" for char in recovered):
+        return recovered
+    return name
+
+
 def _collect_pages(
     source: Path,
     temp: Path,
@@ -240,11 +254,19 @@ def _collect_pages(
         root = temp / "input"
         root.mkdir()
         with zipfile.ZipFile(source) as archive:
-            for item in archive.infolist():
-                target = (root / item.filename).resolve()
+            members = [(item, _zip_member_name(item)) for item in archive.infolist()]
+            for item, member_name in members:
+                target = (root / member_name).resolve()
                 if root.resolve() not in target.parents and target != root.resolve():
                     raise RuntimeError("Archive contains an unsafe path")
-            archive.extractall(root)
+            for item, member_name in members:
+                target = root / member_name
+                if item.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(item) as source_file, target.open("wb") as target_file:
+                    shutil.copyfileobj(source_file, target_file)
     elif source.is_file() and source.suffix.lower() in ARCHIVE_SUFFIXES:
         raise ValueError(f"Input archive is not a valid ZIP/UVZ file: {source.name}")
     elif source.is_file():

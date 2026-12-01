@@ -6,7 +6,7 @@ from pathlib import Path
 import pikepdf
 import pytest
 
-from pdg2pdf.converter import convert_book
+from pdg2pdf.converter import _zip_member_name, convert_book
 
 ROOT = Path(__file__).parent
 SAMPLES = ROOT / "test_data"
@@ -21,6 +21,13 @@ def test_real_sample_directory_converts_all_page_types(tmp_path):
         with pdf.open_outline() as outline:
             assert outline.root
             assert outline.root[0].title.startswith("第一章")
+
+
+def test_legacy_chinese_zip_member_name_is_recovered():
+    raw_name = "中文目录/000001.pdg".encode("gb18030")
+    info = zipfile.ZipInfo(raw_name.decode("cp437"))
+    info.flag_bits = 0
+    assert _zip_member_name(info) == "中文目录/000001.pdg"
 
 
 def test_zip_input_converts(tmp_path):

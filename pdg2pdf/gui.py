@@ -1,38 +1,14 @@
 from __future__ import annotations
 
-import os
 import sys
 import threading
+import unicodedata
 from pathlib import Path
 
 APP_ID = "pdg2pdf-linux"
 APP_NAME = "PDG 转 PDF"
-MACOS_FONT_FAMILY = "PingFang SC"
-
-
-def _configure_macos_fonts() -> None:
-    """Make GTK/fontconfig see the fonts installed by macOS."""
-    if sys.platform != "darwin":
-        return
-    cache_dir = Path.home() / "Library" / "Caches" / APP_ID / "fontconfig"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    config = cache_dir / "fonts.conf"
-    config.write_text(
-        "<?xml version=\"1.0\"?>\n"
-        "<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n"
-        "<fontconfig>\n"
-        "  <dir>/System/Library/Fonts</dir>\n"
-        "  <dir>/Library/Fonts</dir>\n"
-        f"  <dir>{Path.home() / 'Library' / 'Fonts'}</dir>\n"
-        f"  <cachedir>{cache_dir}</cachedir>\n"
-        "</fontconfig>\n",
-        encoding="utf-8",
-    )
-    os.environ["FONTCONFIG_FILE"] = str(config)
-    os.environ["FONTCONFIG_PATH"] = str(cache_dir)
-
-
-_configure_macos_fonts()
+def _display_text(value: str) -> str:
+    return unicodedata.normalize("NFC", str(value))
 
 import gi
 
@@ -271,12 +247,14 @@ class ConverterWindow(Gtk.Window):
     def _progress(self, done: int, total: int, name: str) -> bool:
         if total:
             self.progress.set_fraction(done / total)
-            self.progress.set_text(f"{done}/{total}  {name}")
-            self.status.set_text(f"正在处理：{name}" if done else name)
+            display_name = _display_text(name)
+            self.progress.set_text(f"{done}/{total}  {display_name}")
+            self.status.set_text(f"正在处理：{display_name}" if done else display_name)
         else:
+            display_name = _display_text(name)
             self.progress.pulse()
-            self.progress.set_text(name)
-            self.status.set_text(name)
+            self.progress.set_text(display_name)
+            self.status.set_text(display_name)
         return False
 
     def _finished(self, message: str, warnings: list[str] | None = None) -> bool:
