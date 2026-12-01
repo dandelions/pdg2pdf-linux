@@ -68,7 +68,7 @@ pyinstaller \
 APP_PATH="$APP_STAGE/$APP_NAME.app"
 DDJVU_PATH=$(find "$APP_PATH/Contents" -type f -name ddjvu -print -quit)
 test -n "$DDJVU_PATH"
-dylibbundler -cd -b \
+dylibbundler -cd -of -b \
   -x "$DDJVU_PATH" \
   -d "$APP_PATH/Contents/Frameworks" \
   -p '@executable_path/../Frameworks/' \
