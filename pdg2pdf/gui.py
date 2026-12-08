@@ -17,7 +17,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
 
-from .converter import convert_book
+from .converter import ArchivePasswordError, ArchivePasswordRequired, convert_book, validate_archive_password
 
 
 def _set_default_icon() -> None:
@@ -35,6 +35,7 @@ class ConverterWindow(Gtk.Window):
         self.set_border_width(18)
         self.set_resizable(True)
         self._busy = False
+        self._password_book_cancel = threading.Event()
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.add(root)
@@ -130,9 +131,11 @@ class ConverterWindow(Gtk.Window):
         return widget, entry
 
     def _on_close_clicked(self, _button) -> None:
+        self._password_book_cancel.set()
         self.destroy()
 
     def _on_destroy(self, _window) -> None:
+        self._password_book_cancel.set()
         if Gtk.main_level() > 0:
             Gtk.main_quit()
 
@@ -222,9 +225,21 @@ class ConverterWindow(Gtk.Window):
             self.bookmark_check.get_active(),
             self.bookmark_entry.get_text().strip(),
         )
-        threading.Thread(target=self._convert_worker, args=args, daemon=True).start()
+        threading.Thread(target=self._convert_worker, args=(args, None), daemon=True).start()
 
-    def _convert_worker(self, source: str, output: str, title: str, dpi: str, width: str, quality: str, image_format: str, grayscale: bool, bookmarks: bool, bookmark_file: str) -> None:
+    def _convert_worker(self, args, archive_password: str | None) -> None:
+        (
+            source,
+            output,
+            title,
+            dpi,
+            width,
+            quality,
+            image_format,
+            grayscale,
+            bookmarks,
+            bookmark_file,
+        ) = args
         try:
             result = convert_book(
                 source,
@@ -237,14 +252,141 @@ class ConverterWindow(Gtk.Window):
                 grayscale=grayscale,
                 no_bookmarks=not bookmarks,
                 bookmarks_file=bookmark_file or None,
+                archive_password=archive_password,
                 progress=lambda done, total, name: GLib.idle_add(self._progress, done, total, name),
             )
             message = f"转换完成：{result.output}，共 {result.page_count} 页"
             if result.warnings:
                 message += f"，已跳过 {len(result.warnings)} 项"
             GLib.idle_add(self._finished, message, list(result.warnings))
+        except ArchivePasswordRequired:
+            GLib.idle_add(self._ask_archive_password, args, False)
+        except ArchivePasswordError:
+            GLib.idle_add(self._ask_archive_password, args, True)
         except Exception as exc:
             GLib.idle_add(self._finished, f"转换失败：{exc}", [])
+
+    def _ask_archive_password(self, args, invalid: bool) -> bool:
+        dialog = Gtk.Dialog(title="输入压缩包密码", transient_for=self, flags=0)
+        dialog.add_button("取消", Gtk.ResponseType.CANCEL)
+        dialog.add_button("继续", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        content = dialog.get_content_area()
+        content.set_spacing(8)
+        message = "请输入 ZIP/UVZ 压缩包密码。"
+        if invalid:
+            message = "密码错误，请重新输入 ZIP/UVZ 压缩包密码。"
+        label = Gtk.Label(label=message)
+        label.set_xalign(0)
+        label.set_line_wrap(True)
+        content.pack_start(label, False, False, 0)
+        entry = Gtk.Entry()
+        entry.set_visibility(False)
+        entry.set_activates_default(True)
+        entry.set_hexpand(True)
+        content.pack_start(entry, False, False, 0)
+        dialog.add_button("加载密码本", Gtk.ResponseType.APPLY)
+        dialog.show_all()
+        response = dialog.run()
+        password = entry.get_text()
+        dialog.destroy()
+        if response == Gtk.ResponseType.OK:
+            self.status.set_text("正在验证压缩包密码…")
+            threading.Thread(target=self._convert_worker, args=(args, password), daemon=True).start()
+        elif response == Gtk.ResponseType.APPLY:
+            self._choose_password_file(args)
+        else:
+            self._finished("已取消转换", [])
+        return False
+
+    def _choose_password_file(self, args) -> None:
+        dialog = Gtk.FileChooserDialog(
+            title="选择密码本",
+            parent=self,
+            action=Gtk.FileChooserAction.OPEN,
+            buttons=("取消", Gtk.ResponseType.CANCEL, "打开", Gtk.ResponseType.OK),
+        )
+        filter_text = Gtk.FileFilter()
+        filter_text.set_name("文本密码本")
+        filter_text.add_pattern("*.txt")
+        filter_text.add_pattern("*.dict")
+        filter_text.add_pattern("*.lst")
+        dialog.add_filter(filter_text)
+        response = dialog.run()
+        filename = dialog.get_filename() if response == Gtk.ResponseType.OK else None
+        dialog.destroy()
+        if filename:
+            self._password_book_cancel.clear()
+            threading.Thread(target=self._password_book_worker, args=(args, filename), daemon=True).start()
+        else:
+            GLib.idle_add(self._ask_archive_password, args, False)
+
+    def _password_book_worker(self, args, filename: str) -> None:
+        try:
+            passwords = self._read_password_book(filename)
+            if not passwords:
+                raise ValueError("密码本中没有可用密码")
+            source = args[0]
+            total = len(passwords)
+            for index, password in enumerate(passwords, 1):
+                if self._password_book_cancel.is_set():
+                    GLib.idle_add(self._password_book_cancelled)
+                    return
+                GLib.idle_add(self._password_book_progress, index, total)
+                try:
+                    validate_archive_password(source, password)
+                except ArchivePasswordError:
+                    continue
+                GLib.idle_add(self._password_book_found, args, password)
+                return
+            GLib.idle_add(self._password_book_failed, args, total)
+        except Exception as exc:
+            GLib.idle_add(self._password_book_error, args, str(exc))
+
+    @staticmethod
+    def _read_password_book(filename: str) -> list[str]:
+        path = Path(filename)
+        raw = path.read_bytes()
+        text = None
+        for encoding in ("utf-8-sig", "gb18030", "big5"):
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            raise ValueError("无法读取密码本，请使用 UTF-8、GB18030 或 Big5 编码")
+        passwords = []
+        seen = set()
+        for line in text.splitlines():
+            password = line.strip("\r\n")
+            if password and password not in seen:
+                passwords.append(password)
+                seen.add(password)
+        return passwords
+
+    def _password_book_progress(self, index: int, total: int) -> bool:
+        self.status.set_text(f"正在尝试密码本：{index}/{total}")
+        self.progress.set_fraction(index / total)
+        self.progress.set_text(f"密码本 {index}/{total}")
+        return False
+
+    def _password_book_found(self, args, password: str) -> bool:
+        self.status.set_text("已找到正确密码，正在继续转换…")
+        threading.Thread(target=self._convert_worker, args=(args, password), daemon=True).start()
+        return False
+
+    def _password_book_failed(self, args, total: int) -> bool:
+        self._finished(f"密码本中未找到正确密码（已尝试 {total} 个）", [])
+        return False
+
+    def _password_book_error(self, args, message: str) -> bool:
+        self._finished(f"密码本读取失败：{message}", [])
+        return False
+
+    def _password_book_cancelled(self) -> bool:
+        self._finished("已取消密码本尝试", [])
+        return False
 
     def _progress(self, done: int, total: int, name: str) -> bool:
         if total:

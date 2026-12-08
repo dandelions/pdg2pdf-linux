@@ -28,6 +28,14 @@ ARCHIVE_SUFFIXES = {".zip", ".uvz"}
 IMAGE_FORMATS = {"original", "jpeg", "png", "tiff"}
 
 
+class ArchivePasswordRequired(RuntimeError):
+    """Raised when an input ZIP/UVZ archive needs a password."""
+
+
+class ArchivePasswordError(RuntimeError):
+    """Raised when an input ZIP/UVZ password is invalid."""
+
+
 @dataclass(frozen=True)
 class ConversionOptions:
     """Conversion settings shared by the command line and GTK front end."""
@@ -259,6 +267,7 @@ def _collect_pages(
     source: Path,
     temp: Path,
     progress: Callable[[int, int, str], None] | None = None,
+    password: str | None = None,
 ) -> tuple[list[Path], Path]:
     root = source
     if source.is_file() and zipfile.is_zipfile(source):
@@ -266,6 +275,9 @@ def _collect_pages(
         root.mkdir()
         with zipfile.ZipFile(source) as archive:
             members = [(item, _zip_member_name(item)) for item in archive.infolist()]
+            if password is None and any(item.flag_bits & 0x1 for item, _ in members):
+                raise ArchivePasswordRequired(f"Archive password required: {source.name}")
+            encoded_password = password.encode("utf-8") if password is not None else None
             for item, member_name in members:
                 target = (root / member_name).resolve()
                 if root.resolve() not in target.parents and target != root.resolve():
@@ -276,8 +288,13 @@ def _collect_pages(
                     target.mkdir(parents=True, exist_ok=True)
                     continue
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(item) as source_file, target.open("wb") as target_file:
-                    shutil.copyfileobj(source_file, target_file)
+                try:
+                    with archive.open(item, pwd=encoded_password) as source_file, target.open("wb") as target_file:
+                        shutil.copyfileobj(source_file, target_file)
+                except RuntimeError as exc:
+                    if "Bad password" in str(exc) or "password" in str(exc).lower():
+                        raise ArchivePasswordError(f"Invalid archive password: {source.name}") from exc
+                    raise
     elif source.is_file() and source.suffix.lower() in ARCHIVE_SUFFIXES:
         raise ValueError(f"Input archive is not a valid ZIP/UVZ file: {source.name}")
     elif source.is_file():
@@ -297,6 +314,29 @@ def _collect_pages(
     if not files:
         raise ValueError("No supported image or PDG pages were found")
     return files, root
+
+
+def validate_archive_password(source: str | Path, password: str) -> None:
+    """Validate a ZIP/UVZ password without extracting or converting the book."""
+    source = Path(source).expanduser().resolve()
+    if not source.is_file() or not zipfile.is_zipfile(source):
+        raise ValueError(f"Input is not a valid ZIP/UVZ archive: {source}")
+    with zipfile.ZipFile(source) as archive:
+        encrypted_members = [
+            item for item in archive.infolist()
+            if not item.is_dir() and item.flag_bits & 0x1
+        ]
+        if not encrypted_members:
+            return
+        encoded_password = password.encode("utf-8")
+        for item in encrypted_members:
+            try:
+                with archive.open(item, pwd=encoded_password) as source_file:
+                    source_file.read()
+            except RuntimeError as exc:
+                if "Bad password" in str(exc) or "password" in str(exc).lower():
+                    raise ArchivePasswordError(f"Invalid archive password: {source.name}") from exc
+                raise
 
 
 def _page_width(page: pikepdf.Page) -> float:
@@ -340,6 +380,7 @@ def convert_book(
     grayscale: bool = False,
     bookmarks_file: str | Path | None = None,
     no_bookmarks: bool = False,
+    archive_password: str | None = None,
 ) -> ConversionResult:
     options = options or ConversionOptions(
         dpi=dpi,
@@ -356,7 +397,7 @@ def convert_book(
     output.parent.mkdir(parents=True, exist_ok=True)
     warnings: list[str] = []
     with tempfile.TemporaryDirectory(prefix="pdg2pdf-") as tmp:
-        files, root = _collect_pages(source, Path(tmp), progress)
+        files, root = _collect_pages(source, Path(tmp), progress, archive_password)
         image_widths: list[int] = []
         valid_files: list[tuple[int, Path]] = []
         for index, page in enumerate(files):
