@@ -19,7 +19,6 @@ for py in 3.10 3.11 3.12 3.13; do
     --python-version "$py" --only-binary=:all: -r "$ROOT/requirements.txt"
 done
 cp -a "$ROOT/pdg2pdf/"*.py "$STAGE/usr/lib/pdg2pdf/pdg2pdf/"
-install -m 644 "$ROOT/pdg2pdf.py" "$STAGE/usr/lib/pdg2pdf/pdg2pdf.py"
 install -m 755 "$ROOT/debian/pdg2pdf" "$STAGE/usr/bin/pdg2pdf"
 install -m 755 "$ROOT/debian/pdg2pdf-gui" "$STAGE/usr/bin/pdg2pdf-gui"
 install -m 644 "$ROOT/debian/pdg2pdf-linux.desktop" "$STAGE/usr/share/applications/pdg2pdf-linux.desktop"

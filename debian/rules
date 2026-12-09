@@ -15,7 +15,6 @@ override_dh_auto_install:
 			--python-version $$py --only-binary=:all: -r requirements.txt; \
 	done
 	cp -a pdg2pdf/*.py debian/pdg2pdf-linux/usr/lib/pdg2pdf/pdg2pdf/
-	install -m 644 pdg2pdf.py debian/pdg2pdf-linux/usr/lib/pdg2pdf/pdg2pdf.py
 	install -D -m 755 debian/pdg2pdf debian/pdg2pdf-linux/usr/bin/pdg2pdf
 	install -D -m 755 debian/pdg2pdf-gui debian/pdg2pdf-linux/usr/bin/pdg2pdf-gui
 	install -D -m 644 debian/pdg2pdf-linux.desktop debian/pdg2pdf-linux/usr/share/applications/pdg2pdf-linux.desktop

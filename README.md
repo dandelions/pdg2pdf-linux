@@ -20,31 +20,41 @@ sudo apt install python3-gi gir1.2-gtk-3.0 djvulibre-bin
 python3 -m pip install --user -r requirements.txt pytest
 ```
 
-## 命令行
+## Linux（Debian）
+
+安装 `.deb` 软件包：
 
 ```bash
-python3 pdg2pdf.py input-book output.pdf
-python3 pdg2pdf.py input-book.zip output.pdf --title "自定义标题"
-python3 pdg2pdf.py input-book.uvz output.pdf
-python3 pdg2pdf.py input-book output.pdf --fixed-width 1200 --dpi 300
-python3 pdg2pdf.py input-book output.pdf --image-format jpeg --jpeg-quality 85
-python3 pdg2pdf.py input-book --export-bookmarks bookmarks.json
-python3 pdg2pdf.py input-book output.pdf --bookmarks-file bookmarks.json
+sudo apt install ./pdg2pdf-linux_<版本>_amd64.deb
 ```
 
-`input-book` 可以是包含 PDG 页面的目录、ZIP 或 UVZ 档案，输出路径省略时默认为同名 `.pdf`。
-
-## 图形界面
+安装后使用以下命令：
 
 ```bash
-python3 pdg2pdf.py --gui
+# 命令行转换
+pdg2pdf input-book output.pdf
+pdg2pdf input-book.zip output.pdf --title "自定义标题"
+pdg2pdf input-book.uvz output.pdf
+pdg2pdf input-book output.pdf --fixed-width 1200 --dpi 300
+pdg2pdf input-book output.pdf --image-format jpeg --jpeg-quality 85
+pdg2pdf input-book --export-bookmarks bookmarks.json
+pdg2pdf input-book output.pdf --bookmarks-file bookmarks.json
+
+# 启动图形界面
+pdg2pdf-gui
 ```
 
-也可以直接运行：
+也可以从应用程序菜单启动 **PDG 转 PDF**。`input-book` 可以是包含 PDG 页面的目录、ZIP 或 UVZ 档案，输出路径省略时默认为同名 `.pdf`。
+
+## macOS
+
+打开发布的 DMG 文件，将 `pdg2pdf.app` 拖入“应用程序”文件夹。安装后启动图形界面：
 
 ```bash
-python3 -m pdg2pdf.cli --gui
+open -a pdg2pdf
 ```
+
+也可以在“应用程序”中双击 **pdg2pdf**。当前 macOS 安装包提供图形界面应用，命令行转换请使用 Linux Debian 版本的 `pdg2pdf` 命令。
 
 图形界面支持选择输入目录或 ZIP、选择输出文件、设置标题、进度显示和后台转换。打开带密码的 ZIP/UVZ 时会弹出密码窗口；密码错误可重新输入，也可以点击“加载密码本”选择文本密码本，程序会逐行尝试密码，找到正确密码后继续解压转换。密码本支持 UTF-8、UTF-8 BOM、GB18030 和 Big5 编码，每行一个密码，空行和重复密码会被忽略。
 
