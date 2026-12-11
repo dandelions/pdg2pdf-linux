@@ -1,3 +1,9 @@
+pdg2pdf-linux (1.0.6-1) unstable; urgency=medium
+
+  * Vendor Python conversion dependencies for Python 3.14.
+
+ -- dandelions <helium-ci@localhost>  Thu, 11 Dec 2026 14:20:00 +0000
+
 pdg2pdf-linux (1.0.5-1) unstable; urgency=medium
 
   * Redesign the application icon with a transparent background and bold PDG.

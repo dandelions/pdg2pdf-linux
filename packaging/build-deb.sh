@@ -13,7 +13,7 @@ install -d "$STAGE/DEBIAN" "$STAGE/usr/lib/pdg2pdf/pdg2pdf" \
   "$STAGE/usr/bin" "$STAGE/usr/share/applications" \
   "$STAGE/usr/share/doc/pdg2pdf-linux"
 
-for py in 3.10 3.11 3.12 3.13; do
+for py in 3.10 3.11 3.12 3.13 3.14; do
   /usr/bin/python3 -m pip install --break-system-packages --no-compile \
     --target "$STAGE/usr/lib/pdg2pdf/vendor/py${py/./}" \
     --python-version "$py" --only-binary=:all: -r "$ROOT/requirements.txt"

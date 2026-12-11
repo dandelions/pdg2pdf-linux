@@ -8,7 +8,7 @@ override_dh_auto_build:
 
 override_dh_auto_install:
 	install -d debian/pdg2pdf-linux/usr/lib/pdg2pdf/pdg2pdf debian/pdg2pdf-linux/usr/bin
-	for py in 3.10 3.11 3.12 3.13; do \
+	for py in 3.10 3.11 3.12 3.13 3.14; do \
 		tag=$$(echo $$py | tr -d .); \
 		/usr/bin/python3 -m pip install --break-system-packages --no-compile \
 			--target debian/pdg2pdf-linux/usr/lib/pdg2pdf/vendor/py$$tag \

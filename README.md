@@ -22,7 +22,7 @@ python3 -m pip install --user -r requirements.txt pytest
 
 ## Linux（Debian）
 
-安装 `.deb` 软件包：
+安装 `.deb` 软件包（1.0.6 及更新版本已内置 Python 3.10–3.14 的私有依赖）：
 
 ```bash
 sudo apt install ./pdg2pdf-linux_<版本>_amd64.deb
